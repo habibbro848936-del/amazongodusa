@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <title>Snake — Minimal Game</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root { --bg:#0f172a; --board:#111827; --grid:#1f2937; --snake:#10b981; --food:#ef4444; --text:#e5e7eb; }
+    *{box-sizing:border-box} body{margin:0; background:var(--bg); color:var(--text); font-family:system-ui,Segoe UI,Roboto,Arial}
+    .wrap{max-width:520px; margin:28px auto; padding:0 16px; text-align:center}
+    canvas{background:var(--board); width:100%; height:auto; border-radius:16px; box-shadow:0 8px 24px rgba(0,0,0,.25)}
+    h1{margin:0 0 12px} .row{display:flex; gap:8px; justify-content:center; align-items:center; margin:12px 0}
+    .btn{padding:10px 14px; border:0; border-radius:12px; cursor:pointer}
+    .primary{background:#2563eb; color:white} .ghost{background:#334155; color:#cbd5e1}
+    .score{font-weight:700}
+    .mobile-keys{display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:10px}
+    .key{padding:14px 0; background:#1f2937; border-radius:12px; user-select:none}
+    @media(min-width:640px){ .mobile-keys{display:none} }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>🐍 Snake</h1>
+    <div class="row">
+      <div>স্কোর: <span id="score" class="score">0</span></div>
+      <button id="restart" class="btn primary">Restart</button>
+      <button id="speed" class="btn ghost" title="Speed">Speed: Normal</button>
+    </div>
+    <canvas id="game" width="400" height="400" aria-label="Snake game canvas"></canvas>
+
+    <!-- Mobile on-screen controls -->
+    <div class="mobile-keys" aria-hidden="false">
+      <div></div><div class="key" data-dir="up">⬆️</div><div></div>
+      <div class="key" data-dir="left">⬅️</div><div class="key" data-dir="down">⬇️</div><div class="key" data-dir="right">➡️</div>
+    </div>
+    <p style="opacity:.8;margin-top:6px">PC: Arrow keys • Mobile: ট্যাপ/বোতাম</p>
+  </div>
+
+<script>
+(() => {
+  const cvs = document.getElementById('game');
+  const ctx = cvs.getContext('2d');
+  const scoreEl = document.getElementById('score');
+  const restartBtn = document.getElementById('restart');
+  const speedBtn = document.getElementById('speed');
+
+  const CELL = 20;              // গ্রিড সাইজ (20px)
+  const COLS = cvs.width / CELL;
+  const ROWS = cvs.height / CELL;
+
+  // স্টেট
+  let snake, dir, food, score, loop, speedIdx;
+  const speeds = [130, 95, 70]; // মিলিসেকেন্ড (Slow/Normal/Fast)
+  const speedLabels = ['Slow','Normal','Fast'];
+
+  function init(resetSpeed=false){
+    snake = [{x:8,y:10},{x:7,y:10},{x:6,y:10}];
+    dir = {x:1,y:0};
+    score = 0;
+    placeFood();
+    scoreEl.textContent = score;
+    if (!resetSpeed) speedIdx = 1; // Normal
+    speedBtn.textContent = 'Speed: ' + speedLabels[speedIdx];
+    clearInterval(loop);
+    loop = setInterval(tick, speeds[speedIdx]);
+    drawBoard(true);
+  }
+
+  function placeFood(){
+    while(true){
+      food = { x: Math.floor(Math.random()*COLS), y: Math.floor(Math.random()*ROWS) };
+      if (!snake.some(s => s.x===food.x && s.y===food.y)) break;
+    }
+  }
+
+  function drawBoard(grid=false){
+    // ব্যাকগ্রাউন্ড
+    ctx.fillStyle = getCss('--board');
+    ctx.fillRect(0,0,cvs.width,cvs.height);
+    // গ্রিড
+    if (grid){
+      ctx.strokeStyle = getCss('--grid'); ctx.lineWidth = 1;
+      for(let x=CELL; x<cvs.width; x+=CELL){ line(x,0,x,cvs.height); }
+      for(let y=CELL; y<cvs.height; y+=CELL){ line(0,y,cvs.width,y); }
+    }
+  }
+
+  function tick(){
+    const head = { x: (snake[0].x + dir.x), y: (snake[0].y + dir.y) };
+
+    // দেয়ালে আঘাত হলে game over (wrap করতে চাইলে modulo ব্যবহার করুন)
+    if (head.x<0 || head.y<0 || head.x>=COLS || head.y>=ROWS || snake.some(s=>s.x===head.x && s.y===head.y)){
+      gameOver();
+      return;
+    }
+
+    snake.unshift(head);
+
+    // খাবার খেলে লম্বা হবে, না খেলে tail কাটা হবে
+    if (head.x===food.x && head.y===food.y){
+      score++; scoreEl.textContent = score;
+      placeFood();
+    } else {
+      snake.pop();
+    }
+
+    render();
+  }
+
+  function render(){
+    drawBoard();
+    // খাবার
+    drawCell(food.x, food.y, getCss('--food'));
+    // সাপ
+    snake.forEach((s,i)=> drawCell(s.x, s.y, i? getCss('--snake') : shade(getCss('--snake'), 0.8)));
+  }
+
+  function drawCell(x,y,color){
+    ctx.fillStyle = color;
+    ctx.fillRect(x*CELL+1, y*CELL+1, CELL-2, CELL-2);
+  }
+
+  function line(x1,y1,x2,y2){
+    ctx.beginPath(); ctx.moveTo(x1+.5,y1+.5); ctx.lineTo(x2+.5,y2+.5); ctx.stroke();
+  }
+
+  function gameOver(){
+    clearInterval(loop);
+    // ওভারলে
+    ctx.fillStyle = 'rgba(0,0,0,.55)';
+    ctx.fillRect(0,0,cvs.width,cvs.height);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 28px system-ui,Segoe UI,Roboto';
+    ctx.textAlign='center';
+    ctx.fillText('Game Over', cvs.width/2, cvs.height/2 - 10);
+    ctx.font = '16px system-ui,Segoe UI,Roboto';
+    ctx.fillText(`Score: ${score}  •  Press Restart`, cvs.width/2, cvs.height/2 + 18);
+  }
+
+  // ইনপুট — কীবোর্ড
+  window.addEventListener('keydown', e=>{
+    const k = e.key;
+    if (k==='ArrowUp'    && dir.y!== 1){ dir={x:0,y:-1}; }
+    if (k==='ArrowDown'  && dir.y!==-1){ dir={x:0,y: 1}; }
+    if (k==='ArrowLeft'  && dir.x!== 1){ dir={x:-1,y:0}; }
+    if (k==='ArrowRight' && dir.x!==-1){ dir={x: 1,y:0}; }
+  });
+
+  // টাচ/অন-স্ক্রিন বোতাম
+  document.querySelectorAll('.key').forEach(el=>{
+    el.addEventListener('click', ()=>{
+      const d = el.dataset.dir;
+      if (d==='up'    && dir.y!== 1) dir={x:0,y:-1};
+      if (d==='down'  && dir.y!==-1) dir={x:0,y: 1};
+      if (d==='left'  && dir.x!== 1) dir={x:-1,y:0};
+      if (d==='right' && dir.x!==-1) dir={x: 1,y:0};
+    });
+  });
+
+  // স্পিড পরিবর্তন
+  speedBtn.addEventListener('click', ()=>{
+    speedIdx = (speedIdx+1)%speeds.length;
+    clearInterval(loop);
+    loop = setInterval(tick, speeds[speedIdx]);
+    speedBtn.textContent = 'Speed: ' + speedLabels[speedIdx];
+  });
+
+  // রিস্টার্ট
+  restartBtn.addEventListener('click', ()=> init(true));
+
+  // Utilities
+  function getCss(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+  function shade(hex, f){ // darken
+    const c = hex.replace('#',''); const n = parseInt(c,16);
+    let r=(n>>16)&255, g=(n>>8)&255, b=n&255;
+    r=Math.max(0,Math.min(255,Math.round(r*f))); g=Math.max(0,Math.min(255,Math.round(g*f))); b=Math.max(0,Math.min(255,Math.round(b*f)));
+    return '#'+[r,g,b].map(x=>x.toString(16).padStart(2,'0')).join('');
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
